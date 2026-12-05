@@ -1,11 +1,13 @@
 ---
 name: arcane-conventional-commit
-description: "Use when writing a commit message, drafting a PR title, or reviewing commit history in any Arcane repo — covers the platform's Conventional Commits dialect: the type list actually in use, scope conventions (lowercase, multi-word, `*` wildcard), PR-number suffixes, and hexgate's automated `deploy(...)` tag format. Not lint-enforced anywhere in the platform; this documents observed convention, not a tool config."
+description: "Use when drafting or reviewing Arcane commit messages and PR titles, including scope, PR-number suffixes, and Hexgate deploy commits."
 ---
 
-> **Source of truth: this repo (`sketch7/arcane.archives`).** Edit here, then run `npx skills update` in consuming repos. Never edit the installed copy under a consumer repo's `.agents/skills/<name>/` — it's a pulled artifact and gets silently overwritten on the next sync.
-
 # Arcane Conventional Commit
+
+For a wording-only task, a lightweight model such as Claude Code's `haiku` or a Codex Luna
+model can draft from the relevant diff and the rules below. Verify type and scope against the
+actual changes. See `arcane-git-workflow` for tasks that also change Git or PR state.
 
 ## Format
 
@@ -53,9 +55,8 @@ list above.
 
 ## PR-number suffix
 
-Squash-merged PRs get GitHub's `(#123)` appended to the subject automatically — roughly half of
-all commits platform-wide carry one. Don't add it by hand; it's a side effect of the merge, not
-something you type into the commit message yourself.
+GitHub can append `(#123)` to a squash merge subject. Leave the suffix out when drafting commits
+and PR titles.
 
 ## hexgate's `deploy(...)` format
 
@@ -78,7 +79,7 @@ feat(schema): add space role multiselect
 fix(gateway): correct X-Forwarded header transform for Flexible SSL
 refactor(*): align with other projects - including downmerge and auto bump
 chore(skills): install Arcane shared skills from arcane.archives
-docs(schema-template): document override precedence
+docs(schema template): document override precedence
 deploy(cosmowrench-api): v2.3.1 [undercity.prod]
 ```
 
