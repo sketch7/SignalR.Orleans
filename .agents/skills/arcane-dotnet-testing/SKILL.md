@@ -1,9 +1,7 @@
 ---
 name: arcane-dotnet-testing
-description: "Use when writing or reviewing .NET unit/integration tests in an Arcane repo (arcane.dotnet, hexgate, vault, foundry, gemstone, blueprint, cosmowrench.api). Covers xUnit + Shouldly conventions, the FluentAssertions-to-Shouldly migration status per repo, Subject_WhenCondition_ExpectedOutcome naming, Theory/InlineData data-driven tests, boilerplate-avoiding test helpers, async Task rules, and test-double placement. For framework-agnostic judgment (module boundaries, pruning tests, League of Legends theming) see arcane-testing-principles; for WebApplicationFactory/Testcontainers integration-test host setup and controller/CQRS conventions see arcane-dotnet-aspnet-conventions."
+description: "Use when writing or reviewing Arcane .NET xUnit tests, including Shouldly assertions, Theory cases, test doubles, and tenant scope."
 ---
-
-> **Source of truth: this repo (`sketch7/arcane.archives`).** Edit here, then run `npx skills update` in consuming repos. Never edit the installed copy under a consumer repo's `.agents/skills/<name>/` — it's a pulled artifact and gets silently overwritten on the next sync.
 
 # Arcane .NET Testing
 
@@ -19,7 +17,7 @@ by `arcane.dotnet/docs/testing-refactor-plan.md`. Don't assume every repo has fi
 
 | Repo                           | Status                                                                                                                                                                                                  |
 | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `arcane.dotnet`                | Target: xUnit + **Shouldly** + Moq only. Some older tests still use `Assert.*`/FluentAssertions — migrating them is in scope, don't add more.                                                           |
+| `arcane.dotnet`                | xUnit + **Shouldly** + Moq; no FluentAssertions left. Some older tests still use raw `Assert.*` — migrating them is in scope, don't add more.                                                           |
 | `hexgate`                      | Already fully xUnit + Shouldly, no FA/Moq.                                                                                                                                                              |
 | `vault`, `foundry`, `gemstone` | No FA/Moq found in sampled tests — consistent with Shouldly, but these repos have no written testing-instructions file; AGENTS.md is the only documented source.                                        |
 | `blueprint`                    | Split: `*.Management.Store.Test` (unit layer) still **FluentAssertions + Moq**; `*.Management.Server.Tests` (integration layer, `WebApplicationFactory` + `Testcontainers.MsSql`) already **Shouldly**. |
