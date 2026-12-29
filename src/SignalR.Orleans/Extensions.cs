@@ -20,6 +20,8 @@ public static class OrleansClientExtensions
 			if (config == null)
 				config = new();
 
+			builder.ConfigureServices(services => services.AddShutdownParticipant<IClusterClientLifecycle>());
+
 			return builder.AddMemoryStreams(Constants.STREAM_PROVIDER);
 		}
 	}
