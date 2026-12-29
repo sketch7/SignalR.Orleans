@@ -1,5 +1,6 @@
 ﻿using Microsoft.AspNetCore.SignalR;
 using Microsoft.AspNetCore.SignalR.Protocol;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Orleans.Concurrency;
 using Orleans.Streams;
@@ -22,6 +23,7 @@ public class OrleansHubLifetimeManager<THub> : HubLifetimeManager<THub>, IAsyncD
 	private readonly SemaphoreSlim _streamSetupLock = new(1);
 	private StreamReplicaContainer<ClientMessage> _serverStreamsReplicaContainer;
 	private volatile bool _disposed;
+	private int _hasLeftCluster;
 
 	public OrleansHubLifetimeManager(
 		ILogger<OrleansHubLifetimeManager<THub>> logger,
@@ -120,6 +122,9 @@ public class OrleansHubLifetimeManager<THub> : HubLifetimeManager<THub>, IAsyncD
 			// Assigned last: acts as the readiness gate for EnsureStreamSetup and the Send* paths,
 			// preventing other threads from observing partially-initialized streams.
 			_streamProvider = streamProvider;
+
+			// Null when the client's builder didn't use UseSignalR; disposing then does the work.
+			_clusterClient.ServiceProvider.GetService<ShutdownParticipant>()?.OnStop(LeaveCluster);
 		}
 		catch (Exception ex)
 		{
@@ -341,6 +346,40 @@ public class OrleansHubLifetimeManager<THub> : HubLifetimeManager<THub>, IAsyncD
 		return client.Send(hubMessage.AsImmutable());
 	}
 
+	/// <summary>
+	/// Stops the heartbeat and removes the streams and the server from the cluster. Runs once: when the silo or client stops, or else on dispose.
+	/// </summary>
+	private async Task LeaveCluster(CancellationToken cancellationToken)
+	{
+		if (_streamProvider == null || Interlocked.Exchange(ref _hasLeftCluster, 1) == 1)
+			return;
+
+		// Stop heartbeats first so the server is not re-registered while tearing down.
+		await _timer.DisposeAsync();
+
+		try
+		{
+			await Task.WhenAll(
+				Unsubscribe(_serverStreamsReplicaContainer.GetAllSubscriptionHandles()),
+				Unsubscribe(_allStream.GetAllSubscriptionHandles()),
+				UnregisterServer()
+			).WaitAsync(cancellationToken);
+		}
+		catch (Exception ex)
+		{
+			_logger.LogWarning(ex, "Error while removing Orleans HubLifetimeManager {hubName} from the cluster (serverId: {serverId})", _hubName, _serverId);
+		}
+	}
+
+	private static async Task Unsubscribe<T>(Task<IList<StreamSubscriptionHandle<T>>> subscriptions)
+		=> await Task.WhenAll((await subscriptions).Select(s => s.UnsubscribeAsync()));
+
+	private Task UnregisterServer()
+		// With connections left, the server has to expire in the directory instead, as that is what cleans up their client grains.
+		=> _connections.Count > 0
+			? Task.CompletedTask
+			: _clusterClient.GetServerDirectoryGrain().Unregister(_serverId);
+
 	public async ValueTask DisposeAsync()
 	{
 		if (_disposed)
@@ -349,36 +388,7 @@ public class OrleansHubLifetimeManager<THub> : HubLifetimeManager<THub>, IAsyncD
 
 		GC.SuppressFinalize(this);
 
-		// Stop heartbeats first so the server is not re-registered while tearing down.
-		if (_timer != null)
-			await _timer.DisposeAsync();
-
-		try
-		{
-			var toUnsubscribe = new List<Task>();
-			if (_serverStreamsReplicaContainer != null)
-			{
-				var subscriptions = await _serverStreamsReplicaContainer.GetAllSubscriptionHandles();
-				toUnsubscribe.AddRange(subscriptions.Select(s => s.UnsubscribeAsync()));
-			}
-
-			if (_allStream != null)
-			{
-				var subscriptions = await _allStream.GetAllSubscriptionHandles();
-				toUnsubscribe.AddRange(subscriptions.Select(s => s.UnsubscribeAsync()));
-			}
-
-			toUnsubscribe.Add(_clusterClient.GetServerDirectoryGrain().Unregister(_serverId));
-
-			await Task.WhenAll(toUnsubscribe);
-		}
-		catch (Exception ex)
-		{
-			_logger.LogWarning(ex, "Error while disposing Orleans HubLifetimeManager {hubName} (serverId: {serverId})", _hubName, _serverId);
-		}
-		finally
-		{
-			_streamSetupLock.Dispose();
-		}
+		await LeaveCluster(CancellationToken.None);
+		_streamSetupLock.Dispose();
 	}
 }

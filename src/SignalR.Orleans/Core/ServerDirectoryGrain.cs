@@ -62,7 +62,7 @@ public class ServerDirectoryGrain : Grain<ServerDirectoryState>, IServerDirector
 		if (!State.Servers.ContainsKey(serverId))
 			return;
 
-		_logger.LogWarning("Unregister server {serverId}", serverId);
+		_logger.LogInformation("Unregister server {serverId}", serverId);
 		State.Servers.Remove(serverId);
 		await WriteStateAsync();
 	}

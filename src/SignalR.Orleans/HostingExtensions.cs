@@ -23,9 +23,28 @@ public static class SiloBuilderExtensions
 
 		cfg.ConfigureBuilder?.Invoke(builder, new());
 
-		builder.ConfigureServices(services => services.AddSingleton<IConfigurationValidator, SignalRConfigurationValidator>());
+		builder.ConfigureServices(services =>
+		{
+			services.AddSingleton<IConfigurationValidator, SignalRConfigurationValidator>();
+			services.AddShutdownParticipant<ISiloLifecycle>();
+		});
 
 		return builder.AddMemoryStreams(Constants.STREAM_PROVIDER);
+	}
+}
+
+internal static class ShutdownServiceCollectionExtensions
+{
+	extension(IServiceCollection services)
+	{
+		public void AddShutdownParticipant<TLifecycle>() where TLifecycle : ILifecycleObservable
+		{
+			if (services.Any(x => x.ServiceType == typeof(ShutdownParticipant)))
+				return;
+
+			services.AddSingleton<ShutdownParticipant>();
+			services.AddSingleton(sp => (ILifecycleParticipant<TLifecycle>)(object)sp.GetRequiredService<ShutdownParticipant>());
+		}
 	}
 }
 
