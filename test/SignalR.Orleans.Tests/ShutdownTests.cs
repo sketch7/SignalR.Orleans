@@ -20,6 +20,9 @@ public class ShutdownTests : IAsyncLifetime
 	private const int PrimaryGateway = 30100;
 	private const int SubscriptionsPerHub = Constants.STREAM_SEND_REPLICAS + 1; // the client streams and the "all" stream
 
+	/// <summary>More than the manager's own limit of 5s, and far less than the 30s an unanswered grain call takes.</summary>
+	private const int GiveUpTimeout = 10_000;
+
 	private readonly GrainCalls _calls = new();
 	private readonly IHost _primary;
 
@@ -32,6 +35,7 @@ public class ShutdownTests : IAsyncLifetime
 
 	public async Task DisposeAsync()
 	{
+		_calls.Release(); // the silo waits for its open calls
 		await _primary.StopAsync().OrTimeout();
 		_primary.Dispose();
 	}
@@ -47,8 +51,8 @@ public class ShutdownTests : IAsyncLifetime
 
 		await app.Stop();
 
-		Assert.Equal(1, _calls.Count(nameof(IServerDirectoryGrain.Unregister)));
-		Assert.Equal(SubscriptionsPerHub, _calls.Count("UnregisterConsumer"));
+		Assert.Equal(1, _calls.CountOf(nameof(IServerDirectoryGrain.Unregister)));
+		Assert.Equal(SubscriptionsPerHub, _calls.CountOf("UnregisterConsumer"));
 	}
 
 	[Theory]
@@ -93,8 +97,45 @@ public class ShutdownTests : IAsyncLifetime
 
 		await app.Stop();
 
-		Assert.Equal(0, _calls.Count(nameof(IServerDirectoryGrain.Unregister)));
-		Assert.Equal(SubscriptionsPerHub, _calls.Count("UnregisterConsumer"));
+		Assert.Equal(0, _calls.CountOf(nameof(IServerDirectoryGrain.Unregister)));
+		Assert.Equal(SubscriptionsPerHub, _calls.CountOf("UnregisterConsumer"));
+	}
+
+	[Fact]
+	public async Task StopHost_WhenClusterDoesNotAnswer_GivesUp()
+	{
+		await using var app = await StartApp(isSilo: false);
+		await ConnectAndDisconnect(app);
+		_calls.Blocked = nameof(IServerDirectoryGrain.Unregister);
+
+		await app.Stop(GiveUpTimeout);
+	}
+
+	[Fact]
+	public async Task DisposeHost_WhenHubWasFirstUsedDuringStop_DoesNotHang()
+	{
+		var app = await StartApp(isSilo: true, onStop: services =>
+			services.GetRequiredService<HubLifetimeManager<MyHub>>().SendAllAsync("Hello", ["World"]));
+		await app.Stop();
+
+		await app.DisposeAsync(GiveUpTimeout);
+	}
+
+	[Fact]
+	public async Task Connect_AfterServerLeftCluster_Throws()
+	{
+		using var client = new TestClient();
+		Exception error = null;
+		await using var app = await StartApp(isSilo: true, onStop: async services =>
+		{
+			var manager = services.GetRequiredService<HubLifetimeManager<MyHub>>();
+			error = await Record.ExceptionAsync(() => manager.OnConnectedAsync(HubConnectionContextUtils.Create(client.Connection)));
+		});
+		await ConnectAndDisconnect(app);
+
+		await app.Stop();
+
+		Assert.IsType<InvalidOperationException>(error);
 	}
 
 	private static async Task ConnectAndDisconnect(App app)
@@ -106,7 +147,7 @@ public class ShutdownTests : IAsyncLifetime
 		await manager.OnDisconnectedAsync(connection).OrTimeout();
 	}
 
-	private async Task<App> StartApp(bool isSilo)
+	private async Task<App> StartApp(bool isSilo, Func<IServiceProvider, Task> onStop = null)
 	{
 		var builder = isSilo
 			? CreateSilo(PrimaryPort + 1, PrimaryGateway + 1)
@@ -119,6 +160,8 @@ public class ShutdownTests : IAsyncLifetime
 			.ConfigureServices(services =>
 			{
 				services.AddSignalR().AddOrleans();
+				if (onStop != null)
+					services.AddSingleton<ILifecycleParticipant<ISiloLifecycle>>(sp => new StopHook(() => onStop(sp)));
 				services.AddSingleton<OutgoingCalls>();
 				services.AddSingleton<IOutgoingGrainCallFilter>(sp => sp.GetRequiredService<OutgoingCalls>());
 			})
@@ -140,18 +183,36 @@ public class ShutdownTests : IAsyncLifetime
 	{
 		public IServiceProvider Services => host.Services;
 
-		public Task Stop() => host.StopAsync().OrTimeout();
+		public Task Stop(int timeout = 5000) => host.StopAsync().OrTimeout(timeout);
 
-		public async ValueTask DisposeAsync() => await ((IAsyncDisposable)host).DisposeAsync().AsTask().OrTimeout();
+		public ValueTask DisposeAsync() => DisposeAsync(5000);
+
+		public async ValueTask DisposeAsync(int timeout) => await ((IAsyncDisposable)host).DisposeAsync().AsTask().OrTimeout(timeout);
+	}
+
+	/// <summary>Runs right after the hub managers left the cluster, while the silo still works.</summary>
+	private sealed class StopHook(Func<Task> onStop) : ILifecycleParticipant<ISiloLifecycle>
+	{
+		public void Participate(ISiloLifecycle lifecycle)
+			=> lifecycle.Subscribe(nameof(StopHook), ServiceLifecycleStage.Active, _ => Task.CompletedTask, _ => onStop());
 	}
 
 	/// <summary>Records the calls which grains completed, on any silo.</summary>
 	private sealed class GrainCalls : ConcurrentQueue<string>, IIncomingGrainCallFilter
 	{
-		public int Count(string method) => this.Count(x => x == method);
+		private readonly TaskCompletionSource _released = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+		/// <summary>Method which doesn't answer until <see cref="Release"/>.</summary>
+		public string Blocked { get; set; }
+
+		public void Release() => _released.TrySetResult();
+
+		public int CountOf(string method) => this.Count(x => x == method);
 
 		public async Task Invoke(IIncomingGrainCallContext context)
 		{
+			if (context.MethodName == Blocked)
+				await _released.Task;
 			await context.Invoke();
 			Enqueue(context.MethodName);
 		}

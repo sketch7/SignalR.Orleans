@@ -12,6 +12,9 @@ namespace SignalR.Orleans;
 public class OrleansHubLifetimeManager<THub> : HubLifetimeManager<THub>, IAsyncDisposable, ILifecycleParticipant<ISiloLifecycle>
 	where THub : Hub
 {
+	/// <summary>How long leaving the cluster may take, as an unanswered grain call would otherwise hold up the shutdown.</summary>
+	private static readonly TimeSpan LeaveTimeout = TimeSpan.FromSeconds(5);
+
 	private Timer _timer;
 	private readonly HubConnectionStore _connections = new();
 	private readonly ILogger _logger;
@@ -202,6 +205,10 @@ public class OrleansHubLifetimeManager<THub> : HubLifetimeManager<THub>, IAsyncD
 		{
 			_connections.Add(connection);
 
+			// Checked after adding it: LeaveCluster sets this before it looks for connections, so one of the two sees the other.
+			if (Volatile.Read(ref _hasLeftCluster) == 1)
+				throw new InvalidOperationException($"Hub '{_hubName}' no longer accepts connections, as its server is stopping.");
+
 			var client = _clusterClient.GetClientGrain(_hubName, connection.ConnectionId);
 			await client.OnConnect(_serverId);
 
@@ -357,13 +364,15 @@ public class OrleansHubLifetimeManager<THub> : HubLifetimeManager<THub>, IAsyncD
 		// Stop heartbeats first so the server is not re-registered while tearing down.
 		await _timer.DisposeAsync();
 
+		using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+		timeout.CancelAfter(LeaveTimeout);
 		try
 		{
 			await Task.WhenAll(
 				Unsubscribe(_serverStreamsReplicaContainer.GetAllSubscriptionHandles()),
 				Unsubscribe(_allStream.GetAllSubscriptionHandles()),
 				UnregisterServer()
-			).WaitAsync(cancellationToken);
+			).WaitAsync(timeout.Token);
 		}
 		catch (Exception ex)
 		{
