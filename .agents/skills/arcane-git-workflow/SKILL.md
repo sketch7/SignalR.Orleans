@@ -47,6 +47,10 @@ non-interactive mode. When only the follow-up should publish, use
 `gh pr create --base <parent> --head <child>` after verifying that the parent is available on the remote and publishing the child branch.
 If the parent is local-only, surface the blocker before publishing it.
 
+- CI may not start on a PR opened by `gh stack submit`. If it shows no checks, push again or toggle draft
+  (`gh pr ready <n> --undo`, then `gh pr ready <n>`).
+- Don't rename a stacked branch with `git branch -m`: `gh stack` tracks branches by name and loses it.
+
 For multi-part library work with linked apps, stack the library parts and keep one linked draft PR
 per consumer app until the last required library part publishes. See `arcane-ngx-workspace-linking`.
 
@@ -69,9 +73,13 @@ committing and verify the PR diff covers the intended change before publishing.
 ## 5. PR readiness, merge, and cleanup
 
 - Keep WIP PRs and consumer PRs that link unpublished packages in draft. The shared
-  `node-ci.yml` and `dotnet-ci.yml` default to skipping draft PRs. Check caller overrides and
+  `node-ci.yml`, `dotnet-ci.yml` and `app-ci.yml` default to skipping draft PRs. Check caller overrides and
   `ready_for_review` triggers. Report skipped checks as skipped. Mark a PR ready once it is
   expected to pass and the request authorizes changing its status.
+- Never publish a library prerelease (for example a `dev.N` build through a manual
+  `workflow_dispatch` of its CD) from an unmerged branch to unblock consumer PRs, and never pin a
+  consumer to one. Keep the consumer linked and in draft, and verify it locally against the
+  linked source only.
 - Let the library merge trigger its publish workflow. A consumer can remove its sibling link
   once the required package version is available.
 - Before marking a PR ready, delete the superpowers plan files it added, such as

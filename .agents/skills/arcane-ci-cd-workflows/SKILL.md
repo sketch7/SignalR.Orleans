@@ -33,11 +33,11 @@ there are no Docker SHA-alias tags — exact version tags are immutable. Full re
 
 ## Pinned tags (current)
 
-| Workflow source                          | Tag                                 |
-| ---------------------------------------- | ----------------------------------- |
-| `sketch7/.github` CI + publish           | `@dotnet-libs-v3` / `@node-libs-v3` |
-| `sketch7/.github` release jobs           | `@release-v2`                       |
-| `arcane.hexgate` app publishers + deploy | `@ci-v1`                            |
+| Workflow source                                             | Tag                                 |
+| ----------------------------------------------------------- | ----------------------------------- |
+| `sketch7/.github` CI + publish                              | `@dotnet-libs-v3` / `@node-libs-v3` |
+| `sketch7/.github` release jobs                              | `@release-v2`                       |
+| `arcane.hexgate` app CI (`app-ci.yml`), publishers + deploy | `@ci-v1`                            |
 
 All are floating tags, force-moved by each repo's `update-tags.yml` on push to `main`. Never pin
 `@main` or a feature branch in a merged caller. When this table and the reference callers

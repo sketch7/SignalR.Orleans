@@ -15,13 +15,13 @@ Unit- and integration-test conventions for Arcane's .NET services, as actually p
 The platform is mid-migration off FluentAssertions (went non-OSS) onto **Shouldly** (BSD-3), driven
 by `arcane.dotnet/docs/testing-refactor-plan.md`. Don't assume every repo has finished:
 
-| Repo                           | Status                                                                                                                                                                                                  |
-| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `arcane.dotnet`                | xUnit + **Shouldly** + Moq; no FluentAssertions left. Some older tests still use raw `Assert.*` — migrating them is in scope, don't add more.                                                           |
-| `hexgate`                      | Already fully xUnit + Shouldly, no FA/Moq.                                                                                                                                                              |
-| `vault`, `foundry`, `gemstone` | No FA/Moq found in sampled tests — consistent with Shouldly, but these repos have no written testing-instructions file; AGENTS.md is the only documented source.                                        |
-| `blueprint`                    | Split: `*.Management.Store.Test` (unit layer) still **FluentAssertions + Moq**; `*.Management.Server.Tests` (integration layer, `WebApplicationFactory` + `Testcontainers.MsSql`) already **Shouldly**. |
-| `cosmowrench.api`              | Store-layer unit tests still **FluentAssertions**.                                                                                                                                                      |
+| Repo               | Status                                                                                                                                                                                                  |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `arcane.dotnet`    | xUnit + **Shouldly** + Moq; no FluentAssertions left. Some older tests still use raw `Assert.*` — migrating them is in scope, don't add more.                                                           |
+| `hexgate`          | Already fully xUnit + Shouldly, no FA/Moq.                                                                                                                                                              |
+| `vault`, `foundry` | No FA/Moq found in sampled tests — consistent with Shouldly, but these repos have no written testing-instructions file; AGENTS.md is the only documented source.                                        |
+| `blueprint`        | Split: `*.Management.Store.Test` (unit layer) still **FluentAssertions + Moq**; `*.Management.Server.Tests` (integration layer, `WebApplicationFactory` + `Testcontainers.MsSql`) already **Shouldly**. |
+| `cosmowrench.api`  | Store-layer unit tests still **FluentAssertions**.                                                                                                                                                      |
 
 **Rule:** in a repo that's already on Shouldly, never introduce `FluentAssertions`/new `Assert.*`
 calls. In a repo still on FluentAssertions (blueprint's Store layer, cosmowrench.api's Store
@@ -114,16 +114,19 @@ once a second file needs the same double.
 ## 8. Integration tests
 
 Every repo's entry point is `IClassFixture<WebApplicationFactory<Program>>` via a per-repo
-subclass (`VaultWebApplicationFactory`, `FoundryDbTestFactory`, `GemstoneWebApplicationFactory`,
+subclass (`VaultWebApplicationFactory`, `FoundryDbTestFactory`,
 blueprint's `Testcontainers.MsSql`-backed factory) — see `arcane-dotnet-aspnet-conventions` §5 for
 the actual class shape and Testcontainers setup, don't hand-roll a fresh host. Real-DB tests are
-tagged `[Trait("Category", "e2e")]` and excluded from the fast run via `--filter
-"Category!=e2e"`.
+tagged `[Trait("Category", "int")]` and excluded from the fast run via `--filter
+"Category!=int"`. `foundry` still uses `e2e` for both.
+
+For the DataStore in `arcane.dotnet`, check its League integration tests before writing a unit test: see "League integration test
+first" in the testing reference of `arcane-dotnet-datastore-extensibility`.
 
 ## 9. Project structure
 
 Test projects live under `test/` (or `tests/` in cosmowrench.api; repo-root
-`Arcane.Server.Tests/` in vault/foundry/gemstone), named `Arcane.<Domain>.Test(s)`. Shared test
+`Arcane.Server.Tests/` in vault/foundry), named `Arcane.<Domain>.Test(s)`. Shared test
 utilities/builders live in `src/Arcane.Test.Utils` (`arcane.dotnet`) — check there before writing a
 new builder/factory helper from scratch.
 
@@ -137,4 +140,4 @@ new builder/factory helper from scratch.
 - [ ] `async Task`, never `async void` (§5)
 - [ ] Fresh DI scope per test; tenant set via `SetTenant`/`TenantAccessor` (unit) or `X-SSV-Tenant` header (integration) (§6)
 - [ ] Test doubles at end of file behind `// ---- Test doubles ----`, `file`-scoped unless shared (§7)
-- [ ] Integration tests extend the repo's `WebApplicationFactory` subclass; real-DB tests tagged `Category=e2e` (§8)
+- [ ] Integration tests extend the repo's `WebApplicationFactory` subclass; real-DB tests tagged `Category=int`, `e2e` in `foundry` (§8)
