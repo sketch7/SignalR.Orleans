@@ -74,6 +74,10 @@ public LanguageConfigScheme GetConfig()
 - `record` for immutable data/domain models; `init` setters, object-initializer syntax.
 - `sealed class` for mutable stateful objects; apply `sealed` to every concrete implementation not
   meant for subclassing.
+- In app repos (blueprint, cosmowrench, rove), app-level types, registration extensions and their
+  files use the `App` prefix, not the app's name: `AddAppPermissionInvalidation`,
+  `AppSignInResolver`, `AppServerMapperProfileExtensions.cs` — not `AddBlueprint…`,
+  `RoveSignInUserResolver`. Shorter, and the same name in every app.
 
 ## 4. Guard clauses / null guards
 
@@ -159,6 +163,7 @@ Builder methods always return `this` for chaining.
 
 - [ ] Method chains / constructor params / expression bodies formatted per §2
 - [ ] `record` for immutable data, `sealed class` for mutable stateful objects (§3)
+- [ ] App-level types/extensions/files in app repos use `App…`, not the app name (§3)
 - [ ] Guard clauses are early returns, not nested `if` (§4)
 - [ ] Extension methods live in the extended type's namespace, not the project's (§5)
 - [ ] New extension methods use C# 14 `extension(...)` blocks unless the SDK generic-receiver

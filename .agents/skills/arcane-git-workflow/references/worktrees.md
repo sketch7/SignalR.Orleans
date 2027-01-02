@@ -8,7 +8,7 @@ Create worktrees project-local, under `.worktrees/<branch>/` at the repo root (e
 every worktree contained under the repo it belongs to, and stays out of the shared `s:\git\`
 parent folder.
 
-Several repos resolve sibling dependencies as relative paths — `ArcaneLibsLinkPath`/`ArcaneLinkPath` in .NET repos (see
+Several repos resolve sibling dependencies as relative paths — `ArcaneLibsLinkPath` in .NET repos (see
 `arcane-dotnet-sibling-linking`) and `link:../sketch7.arcane.ngx/...` overrides in ngx-consumer
 `pnpm-workspace.yaml` (see `arcane-ngx-workspace-linking`). A worktree under `.worktrees/<branch>/`
 changes where that path resolves. Check the path from the directory that declares it.
