@@ -16,12 +16,7 @@ on:
     branches:
       - main
       - "v*"
-    paths-ignore:
-      - "**.md"
-      - ".agents/**"
-      - ".claude/**"
-      - ".codex/**"
-      - "skills-lock.json"
+    # n.b. no paths-ignore: a required check which never starts blocks the PR
 
 permissions:
   contents: read
